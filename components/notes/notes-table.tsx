@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/format";
 import { EmptyState } from "@/components/shared/empty-state";
 import { FileText } from "lucide-react";
 import { FLEET_WIDE_VEHICLE_ID } from "@/lib/constants";
+import type { RecordAttribution } from "@/lib/audit";
 import type { VehicleNote } from "@prisma/client";
 
 /** SRS 15.9: ALLCR rows show "All Vehicles" under Registration; null rows show "—". */
@@ -21,10 +22,11 @@ interface NotesTableProps {
   notes: VehicleNote[];
   vehicles: { id: string; registration: string }[];
   isAdmin?: boolean;
+  attributions?: Record<string, RecordAttribution>;
 }
 
 /** Delete only — no edit path exists for notes (SRS 11, 26). */
-export function NotesTable({ notes, vehicles, isAdmin = true }: NotesTableProps) {
+export function NotesTable({ notes, vehicles, isAdmin = true, attributions = {} }: NotesTableProps) {
   const router = useRouter();
 
   async function handleDelete(id: string) {
@@ -57,6 +59,7 @@ export function NotesTable({ notes, vehicles, isAdmin = true }: NotesTableProps)
             <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Vehicle</TableHead>
             <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Registration</TableHead>
             <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Note</TableHead>
+            <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Logged By</TableHead>
             {(
               <TableHead className="text-right text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Actions</TableHead>
             )}
@@ -71,6 +74,13 @@ export function NotesTable({ notes, vehicles, isAdmin = true }: NotesTableProps)
               <TableCell className="min-w-72 max-w-lg break-words">
                 <p className="whitespace-pre-wrap text-ink-secondary leading-relaxed">{n.note}</p>
                 <PhotoThumbnails urls={n.photoUrls} label={`Note file for ${registrationLabel(n.vehicleId, vehicles)} on ${formatDate(n.date)}`} />
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-xs text-muted">
+                {attributions[n.id] ? (
+                  <span className="font-medium text-ink-secondary">{attributions[n.id]!.createdBy}</span>
+                ) : (
+                  <span>System / Admin</span>
+                )}
               </TableCell>
               {(
                 <TableCell className="text-right">

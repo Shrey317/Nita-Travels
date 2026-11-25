@@ -1,5 +1,5 @@
 import { Card } from "@/components/ui/card";
-import { Receipt, ChevronRight, Plus } from "lucide-react";
+import { Receipt, ChevronRight, Plus, Paperclip } from "lucide-react";
 import Link from "next/link";
 import { formatZAR } from "@/lib/format";
 import type { Transaction } from "@prisma/client";
@@ -29,7 +29,15 @@ export function RecentTransactions({ transactions }: { transactions: Transaction
                 <span className="text-[11px] text-muted">{t.date.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}</span>
               </div>
               <div className="flex flex-col ml-2">
-                <span className="text-sm text-ink-secondary">{t.category}</span>
+                <span className="text-sm text-ink-secondary flex items-center gap-1.5">
+                  {t.category}
+                  {t.photoUrls && t.photoUrls.length > 0 && (
+                    <span className="inline-flex items-center gap-0.5 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                      <Paperclip className="h-2.5 w-2.5" aria-hidden="true" />
+                      {t.photoUrls.length}
+                    </span>
+                  )}
+                </span>
                 <span className="text-[11px] text-muted max-w-[120px] truncate">{t.notes || "No notes"}</span>
               </div>
             </div>

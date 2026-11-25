@@ -13,9 +13,18 @@ import { verifyNewAttachments } from '@/lib/verify-attachments';
 import { z } from 'zod';
 import { validateWorkOrderExpense } from '@/lib/work-order-validation';
 import { assertRentalDate } from '@/lib/db/fleet-assignment';
+import { recordFleetAudit } from '@/lib/audit';
 
 export const entitySchema = z.enum(['vehicle', 'transaction', 'mileage', 'note', 'document', 'workOrder']);
 export type ChangeEntity = z.infer<typeof entitySchema>;
+const AUDIT_SCOPE_BY_ENTITY: Record<ChangeEntity, string> = {
+  vehicle: 'VEHICLE',
+  transaction: 'TRANSACTION',
+  mileage: 'MILEAGE',
+  note: 'NOTE',
+  document: 'DOCUMENT',
+  workOrder: 'WORK_ORDER',
+};
 type Actor = { id: string; role: 'ADMIN' | 'MANAGER' };
 export const mileageUpdateSchema = z.object({ currentMileageKm: positiveIntegerSchema, date: calendarDateSchema.optional() });
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value));
@@ -89,10 +98,26 @@ export async function changeRecord(actor: Actor, entity: ChangeEntity, id: strin
     const before = await snapshot(tx, entity, id);
     if (actor.role === 'MANAGER') {
       const request = await tx.changeRequest.create({ data: { requestedBy: actor.id, entity, recordId: id, operation, before, proposed } });
+      await recordFleetAudit({
+        scope: 'APPROVAL',
+        recordId: request.id,
+        action: 'CHANGE_REQUESTED',
+        actor: actor.id,
+        actorRole: actor.role,
+        detail: { entity, targetId: id, operation },
+      }, tx);
       return { pendingApproval: true, requestId: request.id };
     }
     const result = await apply(tx, entity, id, operation, proposed);
     await tx.changeRequest.create({ data: { requestedBy: actor.id, entity, recordId: id, operation, before, proposed, status: 'APPROVED', reviewedBy: actor.id, reviewedAt: new Date() } });
+    await recordFleetAudit({
+      scope: AUDIT_SCOPE_BY_ENTITY[entity],
+      recordId: id,
+      action: operation === 'DELETE' ? 'DELETED' : 'UPDATED',
+      actor: actor.id,
+      actorRole: actor.role,
+      detail: typeof proposed === 'object' && proposed && !Array.isArray(proposed) ? (proposed as Record<string, unknown>) : { operation },
+    }, tx);
     return { pendingApproval: false, result };
   }, TRANSACTION_OPTIONS);
 }
@@ -110,7 +135,24 @@ export async function decideChange(actor: Actor, id: string, approve: boolean, n
       const current = await snapshot(tx, entity, request.recordId);
       if (canonical(current) !== canonical(request.before)) throw new ConflictError('The record changed after this request. Reject it and request a fresh correction.');
       await apply(tx, entity, request.recordId, z.enum(['UPDATE', 'DELETE']).parse(request.operation), request.proposed);
+      await recordFleetAudit({
+        scope: AUDIT_SCOPE_BY_ENTITY[entity],
+        recordId: request.recordId,
+        action: request.operation === 'DELETE' ? 'DELETED' : 'UPDATED',
+        actor: request.requestedBy,
+        actorRole: 'MANAGER',
+        detail: { approvedBy: actor.id, operation: request.operation },
+      }, tx);
     }
-    return tx.changeRequest.update({ where: { id }, data: { status: approve ? 'APPROVED' : 'REJECTED', reviewedBy: actor.id, reviewedAt: new Date(), reviewNote: note } });
+    const updated = await tx.changeRequest.update({ where: { id }, data: { status: approve ? 'APPROVED' : 'REJECTED', reviewedBy: actor.id, reviewedAt: new Date(), reviewNote: note } });
+    await recordFleetAudit({
+      scope: 'APPROVAL',
+      recordId: id,
+      action: approve ? 'CHANGE_APPROVED' : 'CHANGE_REJECTED',
+      actor: actor.id,
+      actorRole: actor.role,
+      detail: { entity: request.entity, targetId: request.recordId, operation: request.operation, note },
+    }, tx);
+    return updated;
   }, TRANSACTION_OPTIONS);
 }

@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 
 import { getNotes } from "@/lib/db/notes";
+import { getRecordAttributions } from "@/lib/audit";
 import { prisma } from "@/lib/db/client";
 import { isAdminSession } from "@/lib/api-response";
 import { NoteForm } from "@/components/notes/note-form";
@@ -37,6 +38,11 @@ export default async function NotesPage(props: NotesPageProps) {
     }),
   ]);
 
+  const attributions = await getRecordAttributions(
+    "NOTE",
+    result.items.map((n) => n.id)
+  );
+
   const filterVehicleOptions = [
     ...vehicleIdOptions(vehicles),
     { value: FLEET_WIDE_VEHICLE_ID, label: "All Vehicles / Fleet-Wide" },
@@ -55,7 +61,7 @@ export default async function NotesPage(props: NotesPageProps) {
       <section className="space-y-4">
         {searchParams.noteId && <p className="rounded-xl border border-border-subtle bg-card p-3 text-sm text-ink-secondary">Showing the selected note. <Link href="/notes" className="text-primary hover:underline">View all notes</Link></p>}
         <VehicleDateFilters vehicleOptions={filterVehicleOptions} idPrefix="notes" />
-        <NotesTable notes={result.items} vehicles={vehicles} isAdmin={isAdmin} />
+        <NotesTable notes={result.items} vehicles={vehicles} isAdmin={isAdmin} attributions={attributions} />
         <Pagination page={result.page} limit={result.limit} total={result.total} />
       </section>
     </div>

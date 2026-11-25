@@ -2,16 +2,18 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Receipt } from "lucide-react";
+import { Pencil, Receipt, Paperclip, UserCheck } from "lucide-react";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { SortableHeader } from "@/components/shared/sortable-header";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { DeleteConfirmDialog } from "@/components/shared/delete-confirm-dialog";
+import { PhotoThumbnails } from "@/components/shared/photo-thumbnails";
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { EmptyState } from "@/components/shared/empty-state";
 import { formatDate, formatZAR, formatKm, formatMonthKey, formatVehicleLabel } from "@/lib/format";
 import { CATEGORY_LABELS } from "@/lib/constants";
+import type { RecordAttribution } from "@/lib/audit";
 import type { Transaction } from "@prisma/client";
 
 interface TransactionTableProps {
@@ -19,6 +21,7 @@ interface TransactionTableProps {
   vehicles: { id: string; registration: string }[];
   initialEditingId?: string;
   isAdmin?: boolean;
+  attributions?: Record<string, RecordAttribution>;
 }
 
 /** Inline edit (Dialog) and delete (AlertDialog) per row, per SRS 15.4 — no separate edit
@@ -28,6 +31,7 @@ export function TransactionTable({
   vehicles,
   initialEditingId,
   isAdmin = true,
+  attributions = {},
 }: TransactionTableProps) {
   const router = useRouter();
   const [editingId, setEditingId] = useState<string | null>(
@@ -78,6 +82,27 @@ export function TransactionTable({
               {t.mileageKm != null ? ` · ${formatKm(t.mileageKm)}` : ""}
             </p>
             {t.notes && <p className="mt-3 break-words text-sm text-ink-secondary">{t.notes}</p>}
+            {t.photoUrls && t.photoUrls.length > 0 && (
+              <div className="mt-3">
+                <p className="mb-1 inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                  <Paperclip className="h-3 w-3" aria-hidden="true" />
+                  {t.photoUrls.length} receipt{t.photoUrls.length === 1 ? "" : "s"} / invoice{t.photoUrls.length === 1 ? "" : "s"}
+                </p>
+                <PhotoThumbnails
+                  urls={t.photoUrls}
+                  label={`${CATEGORY_LABELS[t.category] ?? t.category} receipt for ${formatVehicleLabel(t.vehicleId)} on ${formatDate(t.date)}`}
+                />
+              </div>
+            )}
+            {attributions[t.id] && (
+              <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted">
+                <UserCheck className="h-3 w-3 text-primary" aria-hidden="true" />
+                <span>
+                  Logged by <strong className="font-medium text-ink-secondary">{attributions[t.id]!.createdBy}</strong>
+                  {attributions[t.id]!.updatedBy ? ` · Edited by ${attributions[t.id]!.updatedBy}` : ""}
+                </span>
+              </p>
+            )}
             {(
               <div className="mt-3 flex items-center justify-end gap-2 border-t border-border-subtle pt-2">
                 <Button variant="ghost" aria-label="Edit transaction" onClick={() => setEditingId(t.id)}>
@@ -113,7 +138,8 @@ export function TransactionTable({
                 <SortableHeader field="mileageKm" align="right" className="text-right">
                   Mileage (km)
                 </SortableHeader>
-                <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Notes</TableHead>
+                <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Notes & Receipts</TableHead>
+                <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Logged By</TableHead>
                 <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Month</TableHead>
                 {(
                   <TableHead className="text-right text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Actions</TableHead>
@@ -139,8 +165,34 @@ export function TransactionTable({
                   <TableCell className="whitespace-nowrap text-right font-mono-figures text-sm text-ink-secondary">
                     {formatKm(t.mileageKm)}
                   </TableCell>
-                  <TableCell className="max-w-xs truncate text-ink-secondary" title={t.notes ?? undefined}>
-                    {t.notes ?? "—"}
+                  <TableCell className="max-w-xs text-ink-secondary">
+                    <p className="truncate" title={t.notes ?? undefined}>
+                      {t.notes ?? (t.photoUrls?.length ? "" : "—")}
+                    </p>
+                    {t.photoUrls && t.photoUrls.length > 0 && (
+                      <div className="mt-1">
+                        <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                          <Paperclip className="h-2.5 w-2.5" aria-hidden="true" />
+                          {t.photoUrls.length} receipt{t.photoUrls.length === 1 ? "" : "s"}
+                        </span>
+                        <PhotoThumbnails
+                          urls={t.photoUrls}
+                          label={`${CATEGORY_LABELS[t.category] ?? t.category} receipt for ${formatVehicleLabel(t.vehicleId)} on ${formatDate(t.date)}`}
+                        />
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted">
+                    {attributions[t.id] ? (
+                      <div className="flex flex-col">
+                        <span className="font-medium text-ink-secondary">{attributions[t.id]!.createdBy}</span>
+                        {attributions[t.id]!.updatedBy && (
+                          <span className="text-[10px] text-muted">Edited by {attributions[t.id]!.updatedBy}</span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-muted">System / Admin</span>
+                    )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm text-muted">{formatMonthKey(t.date)}</TableCell>
                   {(

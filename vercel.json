@@ -1,3 +1,9 @@
 {
-  "buildCommand": "npm run release:check && npm run build"
+  "buildCommand": "npm run release:check && npm run build",
+  "crons": [
+    {
+      "path": "/api/cron/backup",
+      "schedule": "0 2 * * *"
+    }
+  ]
 }

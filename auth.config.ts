@@ -30,6 +30,7 @@ export const authConfig: NextAuthConfig = {
     authorized({ auth, request: { nextUrl, headers, method } }) {
       const isLoggedIn = !!auth?.user;
       if (nextUrl.pathname === '/api/ready' && method === 'GET') return true;
+      if (nextUrl.pathname === '/api/cron/backup' && method === 'GET') return true;
       if (nextUrl.pathname === '/admin-recovery') return true;
       const isOnLogin = nextUrl.pathname === "/login";
       if (['/forgot-password', '/reset-password'].includes(nextUrl.pathname)) return true;
@@ -58,7 +59,17 @@ export const authConfig: NextAuthConfig = {
         if (nextUrl.pathname.startsWith('/api/staff') && nextUrl.pathname !== '/api/staff/register') {
           return Response.json({ error: 'Administrator access required.' }, { status: 403 });
         }
-        if (nextUrl.pathname === '/staff' || nextUrl.pathname.startsWith('/staff/')) {
+        if (nextUrl.pathname.startsWith('/api/audit') || nextUrl.pathname.startsWith('/api/backups')) {
+          return Response.json({ error: 'Administrator access required.' }, { status: 403 });
+        }
+        if (
+          nextUrl.pathname === '/staff' ||
+          nextUrl.pathname.startsWith('/staff/') ||
+          nextUrl.pathname === '/audit' ||
+          nextUrl.pathname.startsWith('/audit/') ||
+          nextUrl.pathname === '/backups' ||
+          nextUrl.pathname.startsWith('/backups/')
+        ) {
           return Response.redirect(new URL('/', nextUrl));
         }
       }

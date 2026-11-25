@@ -17,7 +17,7 @@ export function WeeklyPaymentForm({ agreementId, unpaid }: { agreementId: string
     event.preventDefault(); setPending(true); setMessage(''); setError('');
     const form = event.currentTarget; const data = new FormData(form); const key = token ?? crypto.randomUUID(); setToken(key);
     try {
-      const response = await fetch('/api/rent-to-own/weekly-payment', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ agreementId, weeks, amount:amount ?? expected, date:data.get('date'), reference:data.get('reference'), method:data.get('method'), idempotencyKey:key }) });
+      const response = await fetch('/api/rent-to-own/weekly-payment', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ agreementId, weeks, amount:amount ?? expected, date:data.get('date'), reference:data.get('reference'), idempotencyKey:key }) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error ?? 'Payment could not be saved.');
       setMessage(`Payment saved. Weeks ${selected.map(week => week.sequence).join(', ')}. Rent R${(rent / 100).toFixed(2)} + deposit R${(deposit / 100).toFixed(2)}. Total R${expected}.`); setToken(undefined); setAmount(undefined); setWeeks(1); form.reset(); router.refresh();
     } catch (e) { setError(e instanceof Error ? e.message : 'Payment could not be saved.'); } finally { setPending(false); }
@@ -30,7 +30,6 @@ export function WeeklyPaymentForm({ agreementId, unpaid }: { agreementId: string
     <p className="text-sm sm:col-span-2">Selected weeks: {selected.map(w => w.sequence).join(", ")}. Rent <strong>R{(rent/100).toFixed(2)}</strong> + deposit <strong>R{(deposit/100).toFixed(2)}</strong> = <strong>R{expected}</strong></p>
     <label className="grid gap-2 text-sm">Amount received (R)<input required name="amount" inputMode="decimal" value={amount ?? expected} onChange={e=>{setAmount(e.target.value);setToken(undefined);}} className="rounded-lg border bg-background p-3" /></label>
     <label className="grid gap-2 text-sm">Payment reference<input required name="reference" maxLength={100} className="rounded-lg border bg-background p-3" /></label>
-    <label className="grid gap-2 text-sm">Paid by<select name="method" className="rounded-lg border bg-background p-3"><option>EFT</option><option>Cash</option><option>Card</option><option>Other</option></select></label>
     <div className="sm:col-span-2"><button disabled={pending} className="rounded-lg bg-primary px-5 py-3 font-semibold text-white disabled:opacity-50">{pending ? 'Saving…' : 'Save payment'}</button><p role="alert" className="mt-2 text-sm text-red-600">{error}</p><p role="status" className="mt-2 text-sm text-teal">{message}</p></div>
   </form>;
 }

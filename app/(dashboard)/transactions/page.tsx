@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { Plus, Download } from "lucide-react";
 import { getTransactions, getTransactionById } from "@/lib/db/transactions";
+import { getRecordAttributions } from "@/lib/audit";
 import { prisma } from "@/lib/db/client";
 import { isAdminSession } from "@/lib/api-response";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,11 @@ export default async function TransactionsPage(props: TransactionsPageProps) {
     result.items.unshift(specificTx);
   }
 
+  const attributions = await getRecordAttributions(
+    "TRANSACTION",
+    result.items.map((t) => t.id)
+  );
+
   const exportParams = new URLSearchParams();
   for (const v of vehicleId) exportParams.append("vehicleId", v);
   for (const c of category) exportParams.append("category", c);
@@ -87,6 +93,7 @@ export default async function TransactionsPage(props: TransactionsPageProps) {
         vehicles={vehicles}
         initialEditingId={isAdmin ? searchParams.txId : undefined}
         isAdmin={isAdmin}
+        attributions={attributions}
       />
       <Pagination page={result.page} limit={result.limit} total={result.total} />
     </div>

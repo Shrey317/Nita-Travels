@@ -6,6 +6,7 @@ import { ensureStaffAccountTable, prisma } from "@/lib/db/client";
 import { requireAdmin, handleApiError } from "@/lib/api-response";
 import { ConflictError } from "@/lib/errors";
 import { adminCreateStaffSchema, ownerEmail } from "@/lib/staff-registration";
+import { recordFleetAudit } from "@/lib/audit";
 
 const SAFE_STAFF_SELECT = {
   id: true,
@@ -58,6 +59,16 @@ export async function POST(request: NextRequest) {
         status: "ACTIVE",
       },
       select: SAFE_STAFF_SELECT,
+    });
+
+    await recordFleetAudit({
+      scope: "STAFF",
+      recordId: account.id,
+      action: "CREATED",
+      actor: "admin",
+      actorName: "Administrator",
+      actorRole: "ADMIN",
+      detail: { name: account.name, email: account.email, status: account.status },
     });
 
     return NextResponse.json({ account }, { status: 201 });

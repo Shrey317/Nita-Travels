@@ -6,6 +6,7 @@ import { PhotoThumbnails } from "@/components/shared/photo-thumbnails";
 import { DeleteConfirmDialog } from "@/components/shared/delete-confirm-dialog";
 import { EditMileageDialog } from "@/components/mileage/edit-mileage-dialog";
 import { formatDate, formatKm } from "@/lib/format";
+import type { RecordAttribution } from "@/lib/audit";
 import type { MileageEntry } from "@prisma/client";
 
 type MileageRow = MileageEntry & { vehicle: { registration: string } };
@@ -14,9 +15,11 @@ type MileageRow = MileageEntry & { vehicle: { registration: string } };
 export function MileageTable({
   entries,
   isAdmin = true,
+  attributions = {},
 }: {
   entries: MileageRow[];
   isAdmin?: boolean;
+  attributions?: Record<string, RecordAttribution>;
 }) {
   const router = useRouter();
 
@@ -56,6 +59,7 @@ export function MileageTable({
             <TableHead className="text-right text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Rem</TableHead>
             <TableHead className="text-right text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Allowance used</TableHead>
             <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Reading status</TableHead>
+            <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Logged By</TableHead>
             {(
               <TableHead className="text-right text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Actions</TableHead>
             )}
@@ -93,6 +97,18 @@ export function MileageTable({
                   <span className="inline-flex items-center gap-1 rounded-full bg-status-success/10 border border-status-success/20 px-2 py-0.5 text-[11px] font-semibold text-status-success">✅ Within Limit</span>
                 )}
                 <PhotoThumbnails urls={e.photoUrls} label={`Odometer photo for ${e.vehicle.registration} on ${formatDate(e.date)}`} />
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-xs text-muted">
+                {attributions[e.id] ? (
+                  <div className="flex flex-col">
+                    <span className="font-medium text-ink-secondary">{attributions[e.id]!.createdBy}</span>
+                    {attributions[e.id]!.updatedBy && (
+                      <span className="text-[10px] text-muted">Edited by {attributions[e.id]!.updatedBy}</span>
+                    )}
+                  </div>
+                ) : (
+                  <span>System / Admin</span>
+                )}
               </TableCell>
               {(
                 <TableCell className="text-right">

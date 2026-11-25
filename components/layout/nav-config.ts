@@ -15,6 +15,8 @@ import {
   ListChecks,
   RefreshCw,
   Users,
+  ShieldCheck,
+  DatabaseBackup,
 } from "lucide-react";
 
 export type NavGroup = {
@@ -61,6 +63,8 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/replacement", label: "Replacement Review", icon: RefreshCw },
       { href: "/data-quality", label: "Data Quality", icon: ListChecks },
+      { href: "/audit", label: "Audit Trail", icon: ShieldCheck, adminOnly: true },
+      { href: "/backups", label: "Backups & Snapshots", icon: DatabaseBackup, adminOnly: true },
       { href: "/staff", label: "Users & Access", icon: Users, adminOnly: true },
       { href: "/admin-recovery", label: "Admin Recovery", icon: Users, adminOnly: true },
       { href: "/monitoring", label: "Monitoring", icon: ListChecks, adminOnly: true },

@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { Plus, Download } from "lucide-react";
 import { getMileageEntries } from "@/lib/db/mileage";
+import { getRecordAttributions } from "@/lib/audit";
 import { prisma } from "@/lib/db/client";
 import { isAdminSession } from "@/lib/api-response";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,11 @@ export default async function MileagePage(props: MileagePageProps) {
     }),
   ]);
 
+  const attributions = await getRecordAttributions(
+    "MILEAGE",
+    result.items.map((e) => e.id)
+  );
+
   const today = businessToday();
   const startOfCurrentWeek = isoWeekStart(today);
   const recentEntries = await prisma.mileageEntry.findMany({
@@ -96,7 +102,7 @@ export default async function MileagePage(props: MileagePageProps) {
       <LatestMileageTable vehicles={vehicles} />
 
       <VehicleDateFilters vehicleOptions={vehicleIdOptions(vehicles)} idPrefix="mileage" />
-      <MileageTable entries={result.items} isAdmin={isAdmin} />
+      <MileageTable entries={result.items} isAdmin={isAdmin} attributions={attributions} />
       <Pagination page={result.page} limit={result.limit} total={result.total} />
     </div>
   );

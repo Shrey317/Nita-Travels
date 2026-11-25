@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { Command } from "cmdk";
-import { Search, Car, Receipt, Wrench, Loader2, FileText, PlusCircle, Gauge, ClipboardCheck } from "lucide-react";
+import { Search, Car, Receipt, Wrench, Loader2, FileText, PlusCircle, Gauge, ClipboardCheck, ShieldCheck, DatabaseBackup } from "lucide-react";
 import { globalSearch, SearchResults } from "@/lib/actions/search";
 
 export function CommandPalette({ open, setOpen }: { open: boolean, setOpen: (o: boolean) => void }) {
@@ -90,9 +90,17 @@ export function CommandPalette({ open, setOpen }: { open: boolean, setOpen: (o: 
               <PlusCircle className="mr-2 h-4 w-4 text-muted" />
               <span className="text-ink">Log Transaction {currentVehicleId && `(${currentVehicleId})`}</span>
             </Command.Item>
-            <Command.Item onSelect={() => onSelect(currentVehicleId ? `/mileage/new?vehicleId=${currentVehicleId}` : "/mileage/new")} className="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none aria-selected:bg-brand-blue/10 aria-selected:text-primary data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
+            <Command.Item onSelect={() => onSelect(currentVehicleId ? `/mileage/new?vehicleId=${currentVehicleId}` : "/mileage/new")} className="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none aria-selected:bg-brand-blue/10 aria-selected:text-primary data-[disabled]:pointer-events-none data-[disabled]:opacity-50 mb-1">
               <Gauge className="mr-2 h-4 w-4 text-muted" />
               <span className="text-ink">Record Mileage {currentVehicleId && `(${currentVehicleId})`}</span>
+            </Command.Item>
+            <Command.Item onSelect={() => onSelect("/audit")} className="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none aria-selected:bg-brand-blue/10 aria-selected:text-primary data-[disabled]:pointer-events-none data-[disabled]:opacity-50 mb-1">
+              <ShieldCheck className="mr-2 h-4 w-4 text-muted" />
+              <span className="text-ink">Open Audit Trail &amp; Activity Log</span>
+            </Command.Item>
+            <Command.Item onSelect={() => onSelect("/backups")} className="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none aria-selected:bg-brand-blue/10 aria-selected:text-primary data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
+              <DatabaseBackup className="mr-2 h-4 w-4 text-muted" />
+              <span className="text-ink">Automated Backups &amp; Snapshots</span>
             </Command.Item>
           </Command.Group>
         )}
