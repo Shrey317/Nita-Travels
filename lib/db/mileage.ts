@@ -18,6 +18,13 @@ import { positiveIntegerSchema, calendarDateSchema } from "@/lib/schemas/common.
 import { csvEscape } from "@/lib/csv";
 import { formatDate } from "@/lib/format";
 import { mileageEntrySchema, type MileageEntryInput } from "@/lib/schemas/mileage.schema";
+import { normalRentalVehicles } from "@/lib/db/module-scope";
+import {
+  buildMonthlyFleetAllowance,
+  getAllowanceMonthInfo,
+  type FleetMonthlyAllowanceSummary,
+} from "@/lib/monthly-mileage";
+import { addDays, businessToday, isoWeekStart } from "@/lib/date-ranges";
 
 export interface MileageFilters {
   vehicleId?: string[];
@@ -240,4 +247,69 @@ export async function exportMileageToCsv(filters: Omit<MileageFilters, "page" | 
     );
   }
   return lines.join("\n");
+}
+
+/**
+ * Fetches active Normal Rental vehicles and computes their calendar-month 8,000 km allowance,
+ * daily pace, remaining distance, and driver fine status. Automatically resets on the 1st of
+ * every calendar month.
+ */
+export async function getActiveFleetMonthlyMileage(
+  monthParam?: string,
+  vehicleIdsFilter?: string[]
+): Promise<FleetMonthlyAllowanceSummary> {
+  const today = businessToday();
+  const monthInfo = getAllowanceMonthInfo(monthParam, today);
+
+  const vehicles = await prisma.vehicle.findMany({
+    where: {
+      active: true,
+      deletedAt: null,
+      ...normalRentalVehicles,
+      ...(vehicleIdsFilter && vehicleIdsFilter.length > 0 ? { id: { in: vehicleIdsFilter } } : {}),
+    },
+    select: {
+      id: true,
+      registration: true,
+      make: true,
+      model: true,
+      currentMileageKm: true,
+      mileageEntries: { orderBy: { date: "desc" }, take: 1, select: { date: true } },
+    },
+    orderBy: { id: "asc" },
+  });
+
+  const since = monthInfo.isCurrentMonth
+    ? new Date(Math.min(+monthInfo.monthStart, +isoWeekStart(today)))
+    : monthInfo.monthStart;
+  const until = monthInfo.isCurrentMonth ? addDays(today, 1) : monthInfo.monthEndExclusive;
+
+  const entries =
+    vehicles.length > 0
+      ? await prisma.mileageEntry.findMany({
+          where: {
+            vehicleId: { in: vehicles.map((v) => v.id) },
+            date: { gte: since, lt: until },
+          },
+          select: { vehicleId: true, date: true, distanceDrivenKm: true },
+        })
+      : [];
+
+  return buildMonthlyFleetAllowance(
+    vehicles.map((v) => ({
+      id: v.id,
+      registration: v.registration,
+      make: v.make,
+      model: v.model,
+      currentMileageKm: v.currentMileageKm,
+      lastUpdatedDate: v.mileageEntries[0]?.date ?? null,
+    })),
+    entries.map((e) => ({
+      vehicleId: e.vehicleId,
+      date: e.date,
+      distanceKm: e.distanceDrivenKm,
+    })),
+    monthInfo.monthKey,
+    today
+  );
 }

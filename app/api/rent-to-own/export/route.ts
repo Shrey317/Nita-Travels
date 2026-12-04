@@ -21,6 +21,11 @@ export async function GET(request: Request) {
       const rows = await prisma.rtoRepair.findMany({ where, orderBy: [{ date: 'asc' }, { id: 'asc' }], include: { agreement: { select: { number: true, vehicleId: true } } } });
       csv = csvRows([['Agreement','Vehicle','Date','Description','Invoice (R)','Recovery (R)','Company (R)','Driver (R)'], ...rows.map(r => [r.agreement.number,r.agreement.vehicleId,r.date.toISOString().slice(0,10),r.description,r.invoiceAmount.toFixed(2),r.recoveryAmount.toFixed(2),r.companyAmount.toFixed(2),r.driverAmount.toFixed(2)])]);
     }
-    return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="rto-agreements.csv"', 'Cache-Control': 'private, no-store' } });
+    if (query.get('type') === 'service') {
+      const rows = await prisma.rtoService.findMany({ where, orderBy: [{ date: 'asc' }, { id: 'asc' }], include: { agreement: { select: { number: true, vehicleId: true } } } });
+      csv = csvRows([['Agreement','Vehicle','Date','Status','Workshop','Description','Odometer / Target km','Interval km','Company cost (R)'], ...rows.map(r => [r.agreement.number,r.agreement.vehicleId,r.date.toISOString().slice(0,10),r.status,r.workshop,r.description,r.status === 'PLANNED' ? r.targetMileageKm : r.odometerKm,r.intervalKm,r.status === 'COMPLETED' ? r.cost.toFixed(2) : '0.00'])]);
+    }
+    const filename = query.get('type') === 'service' ? 'rto-services.csv' : 'rto-agreements.csv';
+    return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${filename}"`, 'Cache-Control': 'private, no-store' } });
   } catch (error) { return handleApiError(error); }
 }

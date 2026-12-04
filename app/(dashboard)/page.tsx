@@ -6,6 +6,7 @@ import { getAnalyticsReport } from "@/lib/db/analytics";
 import { getServiceStatusAllVehicles } from "@/lib/db/service";
 import { getFleetNotifications } from "@/lib/db/notifications";
 import { getTransactions } from "@/lib/db/transactions";
+import { getActiveFleetMonthlyMileage } from "@/lib/db/mileage";
 import { businessToday, type AnalyticsSearchParams } from "@/lib/date-ranges";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
@@ -15,17 +16,21 @@ import { FleetStatus } from "@/components/dashboard/fleet-status";
 import { RecentTransactions } from "@/components/dashboard/recent-transactions";
 import { UpcomingServices } from "@/components/dashboard/upcoming-services";
 import { AlertsPanel } from "@/components/dashboard/alerts-panel";
+import { LatestMileageTable } from "@/components/mileage/latest-mileage-table";
 
-export default async function DashboardPage(props: { searchParams: Promise<AnalyticsSearchParams> }) {
+export default async function DashboardPage(props: {
+  searchParams: Promise<AnalyticsSearchParams & { allowanceMonth?: string }>;
+}) {
   const searchParams = await props.searchParams;
   
   // Fetch all necessary dashboard data
   const serviceRead = getServiceStatusAllVehicles();
-  const [report, services, notifications, transactionsData] = await Promise.all([
+  const [report, services, notifications, transactionsData, monthlyAllowance] = await Promise.all([
     getAnalyticsReport(searchParams),
     serviceRead,
     getFleetNotifications(serviceRead).then(items => items.filter(item => !item.href.startsWith("/rent-to-own"))),
     getTransactions({ limit: 10 }), // fetch recent transactions
+    getActiveFleetMonthlyMileage(searchParams.allowanceMonth),
   ]);
 
   const activeCount = report.vehicles.filter((vehicle) => vehicle.active).length;
@@ -70,6 +75,9 @@ export default async function DashboardPage(props: { searchParams: Promise<Analy
         attention={attentionCount}
         inactive={inactiveCount}
       />
+
+      {/* SECTION 2.5: Top Main Table — Active Fleet Monthly Mileage (8,000 km Limit & Driver Fines) */}
+      <LatestMileageTable summary={monthlyAllowance} viewAllHref="/mileage" />
 
       {/* SECTION 3 & 4: Financial Overview (with chart) + Fleet Status */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">

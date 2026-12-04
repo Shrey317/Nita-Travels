@@ -1,5 +1,7 @@
 import { sumMoney } from '@/lib/rto';
 import { MonthlyMileage } from '@/components/fleet-expansion/monthly-mileage';
+import { RtoServiceOverview } from '@/components/fleet-expansion/rto-service-overview';
+import { getRtoServiceOverview } from '@/lib/db/rto-service';
 import { rtoReport } from '@/lib/db/rto-report';
 import { CollectionsChart } from '@/components/fleet-expansion/collections-chart';
 import { depositPart, rentPart } from '@/lib/rto-deposit';
@@ -31,6 +33,31 @@ export default async function RtoSection({ params, searchParams }: { params: Pro
   const { section } = await params; const config = sections[section]; if (!config) notFound();
   const query = await searchParams;
   const historicalReport = section === 'reports' ? await rtoReport(query) : null;
+  const serviceOverview = section === 'service' ? await getRtoServiceOverview(query.q) : null;
+  const operationalServiceAgreements =
+    section === 'service'
+      ? await prisma.rtoAgreement.findMany({
+          where: { status: { in: ['ACTIVE', 'SUSPENDED', 'IN_DEFAULT'] } },
+          select: { id: true, number: true, vehicleId: true, driver: { select: { name: true } } },
+          orderBy: { vehicleId: 'asc' },
+        })
+      : [];
+  const plannedRtoServices =
+    section === 'service'
+      ? await prisma.rtoService.findMany({
+          where: { status: 'PLANNED' },
+          orderBy: [{ plannedDate: 'asc' }, { date: 'asc' }],
+          select: {
+            id: true,
+            agreementId: true,
+            plannedDate: true,
+            date: true,
+            description: true,
+            targetMileageKm: true,
+            agreement: { select: { vehicleId: true } },
+          },
+        })
+      : [];
   const exportRange = new URLSearchParams({ from: query.from ?? '', to: query.to ?? '' });
   if (!query.from) exportRange.delete('from');
   if (!query.to) exportRange.delete('to');
@@ -92,11 +119,36 @@ export default async function RtoSection({ params, searchParams }: { params: Pro
     {section === 'reports' ? <div className="space-y-4">
       <form className="flex flex-wrap items-end gap-3"><label>From<input required type="date" name="from" defaultValue={historicalReport ? day(historicalReport.range.from) : ''} className="block rounded border bg-background p-2" /></label><label>To<input required type="date" name="to" defaultValue={historicalReport ? day(historicalReport.range.to) : ''} className="block rounded border bg-background p-2" /></label><button className="rounded bg-primary px-4 py-2 text-white">View report</button></form>
       {historicalReport && <><p>Rent collected {zar(historicalReport.collected)} · Total due at period end {zar(historicalReport.totalOutstanding)}</p><CollectionsChart title="Weekly rent expected and collected" data={historicalReport.weeklyChart} /><h2 className="text-xl font-semibold">Car performance</h2><p className="text-sm">Recorded rent less company repair shares and completed services in this period. Deposits are shown separately. This excludes finance, Fidelity and manager costs unless recorded elsewhere; it is not net profit.</p><DataTable headers={['Car', 'Rent received', 'Due at period end', 'Deposit left', 'Company repairs', 'Services', 'After these costs']} rows={historicalReport.rows.map(r => { const rent = sumMoney(r.payments.map(rentPart)); const repairs = sumMoney(r.repairs.map(x => x.companyAmount)); const services = sumMoney(r.services.map(x => x.cost)); return [r.vehicleId, zar(rent), zar(r.amountDue), zar(r.depositLeft), zar(repairs), zar(services), zar(rent.minus(repairs).minus(services))]; })} /></>}
-      <div className="flex flex-wrap gap-4">{['agreements', 'payments', 'mileage', 'repairs'].map(type => <a key={type} className="capitalize underline" href={`/api/rent-to-own/export?${exportRange}&type=${type}`}>{type} CSV</a>)}</div>
+      <div className="flex flex-wrap gap-4">{['agreements', 'payments', 'mileage', 'service', 'repairs'].map(type => <a key={type} className="capitalize underline" href={`/api/rent-to-own/export?${exportRange}&type=${type}`}>{type} CSV</a>)}</div>
     </div> : <>
       <form className="mb-5 flex flex-wrap gap-3"><input aria-label="Find a car or driver" name="q" defaultValue={q} placeholder="Car, driver, agreement or receipt" className="min-w-0 flex-1 rounded-lg border border-border bg-background p-3" /><button className="rounded-lg bg-primary px-4 py-2 text-white">Search</button></form>
+      {section === 'service' && serviceOverview && (
+        <div className="mb-8">
+          <RtoServiceOverview
+            rows={serviceOverview.rows}
+            summary={serviceOverview.summary}
+            operationalAgreements={operationalServiceAgreements.map((a) => ({
+              id: a.id,
+              number: a.number,
+              vehicleId: a.vehicleId,
+              driverName: a.driver.name,
+            }))}
+            plannedServices={plannedRtoServices.map((p) => ({
+              id: p.id,
+              agreementId: p.agreementId,
+              vehicleId: p.agreement.vehicleId,
+              plannedDate: p.plannedDate,
+              date: p.date,
+              description: p.description,
+              targetMileageKm: p.targetMileageKm,
+            }))}
+            isAdmin={session.staffRole === 'ADMIN'}
+          />
+        </div>
+      )}
       {session.staffRole === 'ADMIN' && ['vehicles', 'agreements'].includes(section) && <Link prefetch={false} className="underline" href="/rent-to-own/manage">Create agreement or transfer a vehicle into Rent-to-Own</Link>}
       {section === 'payments' && <section className="mb-5 rounded-xl border border-border bg-card p-4"><h2 className="font-semibold">Deposit payments</h2><p className="mt-2 text-sm">Choose the car below. You can record the full R8,000 deposit upfront, or record the R650 deposit contribution together with each weekly rent payment until the deposit is paid.</p></section>}
+      {section === 'service' && <h2 className="mt-6 text-xl font-semibold">Service history &amp; planned bookings</h2>}
       {choices.length > 0 && <AgreementPicker agreements={choices} tab={tab} canEdit={session.staffRole === 'ADMIN'} actionLabel={addAction[section]} />}
       <DataTable headers={headers} rows={rows.slice(0, 30)} empty="No records yet. Choose a car above to start." />
       <nav aria-label="Register pages" className="flex gap-4 text-sm">{page > 1 && <Link prefetch={false} href={pageHref(page - 1)}>Previous</Link>}<span>Page {page}</span>{rows.length > 30 && <Link prefetch={false} href={pageHref(page + 1)}>Next</Link>}</nav>

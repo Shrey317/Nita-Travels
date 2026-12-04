@@ -1,11 +1,10 @@
-import { MonthlyMileage } from '@/components/fleet-expansion/monthly-mileage';
 import { normalRentalVehicles } from '@/lib/db/module-scope';
 import { parsePageListQuery } from "@/lib/query-filters";
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { Plus, Download } from "lucide-react";
-import { getMileageEntries } from "@/lib/db/mileage";
+import { getMileageEntries, getActiveFleetMonthlyMileage } from "@/lib/db/mileage";
 import { getRecordAttributions } from "@/lib/audit";
 import { prisma } from "@/lib/db/client";
 import { isAdminSession } from "@/lib/api-response";
@@ -23,7 +22,13 @@ import { analyzeMileage } from "@/lib/analytics";
 import { WEEKLY_MILEAGE_LIMIT } from "@/lib/mileage";
 
 interface MileagePageProps {
-  searchParams: Promise<{ vehicleId?: string | string[]; dateFrom?: string; dateTo?: string; page?: string }>;
+  searchParams: Promise<{
+    vehicleId?: string | string[];
+    dateFrom?: string;
+    dateTo?: string;
+    page?: string;
+    allowanceMonth?: string;
+  }>;
 }
 
 export default async function MileagePage(props: MileagePageProps) {
@@ -32,7 +37,7 @@ export default async function MileagePage(props: MileagePageProps) {
   const vehicleId = filters.vehicleId ?? [];
   const page = filters.page;
 
-  const [isAdmin, vehicles, result] = await Promise.all([
+  const [isAdmin, vehicles, result, monthlyAllowance] = await Promise.all([
     isAdminSession(),
     prisma.vehicle.findMany({
       where: { active: true, deletedAt: null, ...normalRentalVehicles },
@@ -51,6 +56,10 @@ export default async function MileagePage(props: MileagePageProps) {
       page,
       limit: DEFAULT_PAGE_SIZE,
     }),
+    getActiveFleetMonthlyMileage(
+      searchParams.allowanceMonth,
+      vehicleId.length ? vehicleId : undefined
+    ),
   ]);
 
   const attributions = await getRecordAttributions(
@@ -73,6 +82,15 @@ export default async function MileagePage(props: MileagePageProps) {
     return vehicle ? [{ vehicle, overBy: week.km - WEEKLY_MILEAGE_LIMIT }] : [];
   });
 
+  const monthlyOverLimitVehicles = monthlyAllowance.rows
+    .filter((r) => r.monthly.monthOver)
+    .map((r) => ({
+      id: r.id,
+      registration: r.registration,
+      monthKm: r.monthly.monthKm,
+      overByKm: r.monthly.overByKm,
+    }));
+
   const exportParams = new URLSearchParams();
   for (const v of vehicleId) exportParams.append("vehicleId", v);
   if (searchParams.dateFrom) exportParams.set("dateFrom", searchParams.dateFrom);
@@ -80,7 +98,6 @@ export default async function MileagePage(props: MileagePageProps) {
 
   return (
     <div className="space-y-6">
-      <details><summary className="cursor-pointer font-semibold">Calendar-month mileage · 8,000 km allowance</summary>{vehicles.filter(v=>!vehicleId.length || vehicleId.includes(v.id)).map(v=><div key={v.id}><h2>{v.id}</h2><MonthlyMileage vehicleId={v.id} /></div>)}</details>
       {filterError && <p role="alert" className="rounded-lg border border-status-error p-4 text-status-error">{filterError}</p>}
       <PageHeader title="Mileage Log" description={`${result.total} entries logged`}>
         <Button asChild variant="outline">
@@ -97,9 +114,14 @@ export default async function MileagePage(props: MileagePageProps) {
         </Button>
       </PageHeader>
 
-      <MileageAlerts missingMileageVehicles={missingMileageVehicles} overLimitVehicles={overLimitVehicles} />
+      <MileageAlerts
+        missingMileageVehicles={missingMileageVehicles}
+        overLimitVehicles={overLimitVehicles}
+        monthlyOverLimitVehicles={monthlyOverLimitVehicles}
+        monthLabel={monthlyAllowance.monthInfo.monthLabel}
+      />
 
-      <LatestMileageTable vehicles={vehicles} />
+      <LatestMileageTable summary={monthlyAllowance} />
 
       <VehicleDateFilters vehicleOptions={vehicleIdOptions(vehicles)} idPrefix="mileage" />
       <MileageTable entries={result.items} isAdmin={isAdmin} attributions={attributions} />

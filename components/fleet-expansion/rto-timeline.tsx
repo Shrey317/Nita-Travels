@@ -6,7 +6,7 @@ export function RtoTimeline({agreement:a}:{agreement:Awaited<ReturnType<typeof g
  ...a.auditHistory.filter(e=>e.action.includes('FOLLOW_UP')).map(e=>({id:e.id,date:e.createdAt,text:e.action==='FOLLOW_UP_DONE'?'Follow-up marked done':`Follow-up: ${(e.detail as {note?:string}).note ?? 'Added'}`,tab:'overview'})),
  ...a.payments.map(p=>({id:p.id,date:p.date,text:`Payment ${p.reference}: ${zar(p.amount)} · deposit ${zar(depositPart(p))}${p.reversedAt?' (undone)':''}`,tab:'payments'})),
  ...a.repairs.map(r=>({id:r.id,date:r.date,text:`Repair: ${r.description} · ${zar(r.invoiceAmount)}`,tab:'costs'})),
- ...a.services.map(r=>({id:r.id,date:r.date,text:`Service: ${r.description}`,tab:'costs'})),
+ ...a.services.map(r=>({id:r.id,date:r.date,text:`Service: ${r.description}`,tab:'service'})),
  ...a.mileage.map(r=>({id:r.id,date:r.date,text:`Mileage: ${r.odometerKm.toLocaleString()} km`,tab:'mileage'})),
  ...a.documents.map(r=>({id:r.id,date:r.createdAt,text:`File: ${r.title}`,tab:'documents'})),
  ].sort((x,y)=>+y.date-+x.date).slice(0,20);

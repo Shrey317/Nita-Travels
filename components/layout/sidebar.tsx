@@ -25,12 +25,16 @@ function NavLinks({
 }) {
   const pathname = usePathname();
   const { unreadData: notifications = [] } = useFleetNotifications();
+  const isRtoRoute = pathname.startsWith("/rent-to-own");
+  const scopedNotifications = notifications.filter((item) =>
+    isRtoRoute ? item.href.startsWith("/rent-to-own") : !item.href.startsWith("/rent-to-own")
+  );
   const count = (category: string) =>
-    new Set(notifications.filter((item) => item.category === category && item.priority !== "info").map((item) => item.vehicleId)).size;
+    new Set(scopedNotifications.filter((item) => item.category === category && item.priority !== "info").map((item) => item.vehicleId)).size;
   const badges = {
     serviceCount: count("service"),
     mileageCount: count("mileage"),
-    alertCount: count("insurance") + count("repairs"),
+    alertCount: isRtoRoute ? count("service") + count("mileage") + count("repairs") : count("insurance") + count("repairs"),
   };
 
   const visibleGroups = navigationGroups(pathname).map((group) => ({
@@ -82,26 +86,26 @@ function NavLinks({
 
                 {!isCollapsed && <span className="truncate flex-1">{item.label}</span>}
 
-                {!isCollapsed && item.href === "/service" && badges?.serviceCount > 0 && (
+                {!isCollapsed && (item.href === "/service" || item.href === "/rent-to-own/service") && badges?.serviceCount > 0 && (
                   <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-700 px-1.5 text-[11px] font-bold text-white shadow-sm">
                     {badges.serviceCount}
                   </span>
                 )}
-                {!isCollapsed && item.href === "/mileage" && badges?.mileageCount > 0 && (
+                {!isCollapsed && (item.href === "/mileage" || item.href === "/rent-to-own/mileage") && badges?.mileageCount > 0 && (
                   <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-300 px-1.5 text-[11px] font-bold text-slate-950 shadow-sm">
                     {badges.mileageCount}
                   </span>
                 )}
-                {!isCollapsed && item.href === "/alerts" && badges?.alertCount > 0 && (
+                {!isCollapsed && (item.href === "/alerts" || item.href === "/rent-to-own/alerts") && badges?.alertCount > 0 && (
                   <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-700 px-1.5 text-[11px] font-bold text-white shadow-sm">
                     {badges.alertCount}
                   </span>
                 )}
 
-                {isCollapsed && item.href === "/service" && badges?.serviceCount > 0 && (
+                {isCollapsed && (item.href === "/service" || item.href === "/rent-to-own/service") && badges?.serviceCount > 0 && (
                   <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-status-error" />
                 )}
-                {isCollapsed && item.href === "/mileage" && badges?.mileageCount > 0 && (
+                {isCollapsed && (item.href === "/mileage" || item.href === "/rent-to-own/mileage") && badges?.mileageCount > 0 && (
                   <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-status-warning" />
                 )}
               </Link>

@@ -1,5 +1,6 @@
 import { mileageTotals } from '@/lib/monthly-mileage';
 import { getFollowUps } from '@/lib/db/rto-follow-ups';
+import { getRtoServiceOverview } from '@/lib/db/rto-service';
 import Link from 'next/link';
 import { requireSession } from '@/lib/api-response';
 import { rtoReport } from '@/lib/db/rto-report';
@@ -11,7 +12,13 @@ const statusLabel: Record<string, string> = { DRAFT: 'Draft', ACTIVE: 'Active', 
 export default async function RtoPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const session = await requireSession(); const params = await searchParams;
   const today = businessToday();
-  const report = await rtoReport({ ...params, from: undefined, to: undefined }); const { rows, range } = report;
+  const [report, serviceOverview] = await Promise.all([
+    rtoReport({ ...params, from: undefined, to: undefined }),
+    getRtoServiceOverview(),
+  ]);
+  const { rows, range } = report;
+  const serviceByVehicle = new Map(serviceOverview.rows.map((s) => [s.vehicleId, s]));
+  const serviceAttentionCount = serviceOverview.summary.overdue + serviceOverview.summary.dueSoon;
   const followUps = (await getFollowUps(rows.map(r => r.id))).filter(n => !n.done);
   const query = new URLSearchParams(Object.entries(params).filter((p): p is [string, string] => p[1] !== undefined));
   const pageLink = (page: number) => { const q = new URLSearchParams(query); q.set('page', String(page)); return `/rent-to-own?${q}`; };
@@ -29,6 +36,9 @@ export default async function RtoPage({ searchParams }: { searchParams: Promise<
     if (['ACTIVE','SUSPENDED','IN_DEFAULT'].includes(agreement.status)) {
       if (!agreement.mileage[0] || +today - +agreement.mileage[0].date > 7 * 86400000) issues.push('Mileage reading due');
       else if (agreement.mileage[0].reviewRequired) issues.push('Mileage needs review');
+      const svc = serviceByVehicle.get(agreement.vehicleId);
+      if (svc?.status === 'OVERDUE') issues.push('Service overdue');
+      else if (svc?.status === 'DUE_SOON') issues.push('Service due soon');
     }
     return { agreement, issues };
   }).sort((a, b) => b.agreement.daysLate - a.agreement.daysLate || Number(b.issues.length > 0) - Number(a.issues.length > 0)
@@ -46,7 +56,7 @@ export default async function RtoPage({ searchParams }: { searchParams: Promise<
       <section className="rounded-xl border bg-card p-4"><h2 className="mb-4 font-semibold">Agreement progress</h2>{[0,25,50,75].map(low=>{
         const count=active.filter(r=>r.progress>=low && (low===75 || r.progress<low+25)).length;
         return <div key={low} className="mb-3"><div className="flex justify-between text-sm"><span>{low}–{low===75?100:low+24}% of term</span><strong>{count}</strong></div><progress aria-label={`Agreements at ${low}% to ${low===75?100:low+24}%`} className="w-full accent-blue-500" max={active.length||1} value={count}/></div>;
-      })}<Link href="/rent-to-own/repairs" className="text-sm underline">Repairs</Link> · <Link href="/rent-to-own/downtime" className="text-sm underline">Time off road ({active.filter(r=>r.unavailable).length})</Link></section></div>
+      })}<Link href="/rent-to-own/service" className="text-sm underline">Service ({serviceAttentionCount} due)</Link> · <Link href="/rent-to-own/repairs" className="text-sm underline">Repairs</Link> · <Link href="/rent-to-own/downtime" className="text-sm underline">Time off road ({active.filter(r=>r.unavailable).length})</Link></section></div>
     <form className="flex flex-wrap items-end gap-3 rounded-xl border border-border p-4">
       <label className="min-w-0 flex-1 text-sm">Find a car, driver, manager or receipt<input name="q" defaultValue={params.q} placeholder="Name, registration, agreement or receipt" className="block w-full rounded border bg-background p-2" /></label>
       <label className="text-sm">Status<select name="status" defaultValue={params.status} className="block rounded border bg-background p-2"><option value="">All</option>{Object.entries(statusLabel).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label><button className="rounded-lg bg-primary px-4 py-2 text-white">Apply</button>
@@ -72,7 +82,7 @@ export default async function RtoPage({ searchParams }: { searchParams: Promise<
             {followUps.filter(n => n.agreementId === r.id).map(n => <p key={n.id} className="mt-2 break-words text-sm">Follow up {day(n.dueDate)}: {n.note}</p>)}
             <p className="mt-3 text-sm font-semibold">Next: {r.status === 'DRAFT' ? 'Finish setup' : Number(r.amountDue)>0 ? 'Follow up payment; record it when received' : issues.length ? issues[0] : 'No action needed today'}</p><p className="my-3 text-sm">{r.status === 'DRAFT' ? 'Not started' : r.paymentStatus}{r.daysLate > 0 ? ` · ${r.daysLate} days late` : ''}</p>
             <div className="flex flex-wrap gap-3 text-sm">{issues.map(issue => {
-              const target = issue === 'Follow-up due' ? 'overview' : issue.startsWith('Mileage') ? 'mileage' : issue === 'Signed agreement missing' ? 'documents' : issue === 'Off the road' ? 'downtime' : issue === 'Start agreement' ? 'overview' : 'payments';
+              const target = issue === 'Follow-up due' ? 'overview' : issue.startsWith('Mileage') ? 'mileage' : issue.startsWith('Service') ? 'service' : issue === 'Signed agreement missing' ? 'documents' : issue === 'Off the road' ? 'downtime' : issue === 'Start agreement' ? 'overview' : 'payments';
               return <Link key={issue} className="underline" href={`/rent-to-own/agreements/${r.id}?tab=${target}`}>{issue}</Link>;
             })}</div>
             <details className="my-3 text-sm"><summary className="cursor-pointer">Balance details</summary><p className="mt-2">Deposit left {zar(r.depositLeft)}</p><ul className="mt-2 space-y-2">{r.dueItems.map((item, index) => <li key={index}>{item.label} · {day(item.date)} · {zar(item.amount)}</li>)}</ul></details>
@@ -85,6 +95,6 @@ export default async function RtoPage({ searchParams }: { searchParams: Promise<
       {!visibleQueue.length && <p>No matching agreements.</p>}
       <div className="mt-3 flex gap-4 text-sm">{range.page > 1 && <Link href={pageLink(range.page - 1)}>Previous</Link>}<span>Page {range.page} · {visibleQueue.length} agreements</span>{range.page * 20 < visibleQueue.length && <Link href={pageLink(range.page + 1)}>Next</Link>}</div>
     </section>
-    <details className="rounded-xl border border-border bg-card p-5"><summary className="cursor-pointer font-semibold">Report exports</summary><nav aria-label="RTO report exports" className="flex flex-wrap gap-4 text-sm">{['agreements','payments','mileage','repairs'].map(type => <a key={type} className="capitalize underline" href={`/api/rent-to-own/export?${query}&type=${type}`}>Export {type}</a>)}</nav><Link className="mt-4 block text-sm underline" href="/rent-to-own/reports">More reports</Link></details>
+    <details className="rounded-xl border border-border bg-card p-5"><summary className="cursor-pointer font-semibold">Report exports</summary><nav aria-label="RTO report exports" className="flex flex-wrap gap-4 text-sm">{['agreements','payments','mileage','service','repairs'].map(type => <a key={type} className="capitalize underline" href={`/api/rent-to-own/export?${query}&type=${type}`}>Export {type}</a>)}</nav><Link className="mt-4 block text-sm underline" href="/rent-to-own/reports">More reports</Link></details>
   </div>;
 }

@@ -79,6 +79,7 @@ export const RTO_NAV_GROUPS: NavGroup[] = [
     { href: '/rent-to-own', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/rent-to-own/payments', label: 'Payments', icon: Receipt },
     { href: '/rent-to-own/mileage', label: 'Mileage', icon: Gauge },
+    { href: '/rent-to-own/service', label: 'Service', icon: ClipboardCheck },
     { href: '/rent-to-own/repairs', label: 'Repairs', icon: Wrench },
   ] },
   { label: 'Car records', items: [
